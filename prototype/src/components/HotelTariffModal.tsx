@@ -43,7 +43,7 @@ import {
  * 호텔 타리프 창 (1.5차). 기획: docs/plan/feature-hotel-tariff-calendar.md · QA: docs/test/qa-hotel-tariff.md
  * 별도 메뉴 없이 Create Booking 검색 결과의 호텔 카드와 룸 리스트에서 연다 (2026-12-04 Aiden).
  * 요금은 ELLIS가 조회 때마다 실시간 계산 → 한 번에 최대 1개월(31일), 조회 버튼으로만 계산, 같은 조건 10분 재사용, 조회 한도.
- * 룸타입 × 요금제 행, 객실당 인원으로 룸타입 제외, 필터는 받은 결과 안에서만(재조회 없음).
+ * 룸타입 × 요금제 행. 요금은 객실당(1실 1박)이고 인원과 무관(룸타입마다 최대 인원 표시). 필터는 받은 결과 안에서만(재조회 없음).
  * **프로토타입 · 폐기 가능.**
  */
 
@@ -54,7 +54,7 @@ const EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 const TX = {
   ko: {
     title: '호텔 타리프',
-    sub: '1실 1박 청구 금액(세금 포함) · 룸타입·요금제별 실시간 요금',
+    sub: '1실 1박 청구 금액(세금 포함, 인원과 무관) · 룸타입·요금제별 실시간 요금',
     favAdd: '☆ 관심 호텔에 추가',
     favOn: '★ 관심 호텔',
     favFull: `관심 호텔은 ${MAX_FAVS}곳까지입니다. 다른 호텔을 빼고 추가해 주세요.`,
@@ -65,7 +65,7 @@ const TX = {
       [14, '14일'],
       [31, '1개월'],
     ] as [number, string][],
-    perRoom: (a: number, c: number, rooms: number) => `객실당 성인 ${a} · 아동 ${c}${rooms > 1 ? ` (검색 ${rooms}실 기준 1실 요금)` : ''}`,
+    perRoom: '요금은 1실 1박 기준입니다. 룸타입마다 최대 인원을 확인하세요.',
     run: '조회',
     running: '조회 중…',
     rangeHint: `한 번에 최대 ${MAX_DAYS}일(1개월)까지 조회합니다. 요금을 실시간으로 계산하기 때문입니다.`,
@@ -87,8 +87,6 @@ const TX = {
     fCancel: { all: '취소 조건 전체', free: '무료 취소', nonref: '환불 불가' },
     filterNote: '필터는 받은 결과 안에서만 바뀝니다(다시 조회하지 않음).',
     noRows: '조건에 맞는 요금제가 없습니다. 필터를 풀어 보세요.',
-    noRooms: (a: number, c: number) => `객실당 성인 ${a}·아동 ${c}명이 묵을 수 있는 룸타입이 없습니다. 객실 수를 늘려 다시 검색해 주세요.`,
-    excluded: (name: string, a: number, o: number) => `${name}: 객실당 인원을 넘어 제외 (최대 성인 ${a} / 총 ${o}명)`,
     download: '엑셀 다운로드',
     downloadFavs: '관심 호텔 일괄 다운로드',
     mail: '메일로 받기',
@@ -142,7 +140,7 @@ const TX = {
   },
   en: {
     title: 'Hotel tariff',
-    sub: 'Billing amount per room per night incl. tax · live rates by room type and rate plan',
+    sub: 'Billing amount per room per night incl. tax (not per person) · live rates by room type and rate plan',
     favAdd: '☆ Add to My hotels',
     favOn: '★ In My hotels',
     favFull: `You can keep up to ${MAX_FAVS} hotels. Remove one first.`,
@@ -153,7 +151,7 @@ const TX = {
       [14, '14 days'],
       [31, '1 month'],
     ] as [number, string][],
-    perRoom: (a: number, c: number, rooms: number) => `Per room: ${a} adults · ${c} children${rooms > 1 ? ` (rate for 1 of ${rooms} rooms)` : ''}`,
+    perRoom: 'Rates are per room per night. Check the max occupancy of each room type.',
     run: 'Search',
     running: 'Searching…',
     rangeHint: `Up to ${MAX_DAYS} days (1 month) per search, because rates are calculated live.`,
@@ -175,8 +173,6 @@ const TX = {
     fCancel: { all: 'All policies', free: 'Free cancellation', nonref: 'Non-refundable' },
     filterNote: 'Filters work on the loaded result (no new search).',
     noRows: 'No rate plan matches. Clear a filter.',
-    noRooms: (a: number, c: number) => `No room type fits ${a} adults and ${c} children per room. Search again with more rooms.`,
-    excluded: (name: string, a: number, o: number) => `${name}: excluded, over the occupancy (max ${a} adults / ${o} total)`,
     download: 'Download Excel',
     downloadFavs: 'Download My hotels',
     mail: 'Email me',
@@ -272,12 +268,10 @@ export default function HotelTariffModal({ hotelId, search, onClose }: { hotelId
   const hotels = useMemo(() => tariffHotels(), []);
   const hotel: TariffHotel = hotels.find((h) => h.id === hotelId) ?? hotels[0];
 
-  // 검색 조건 → 객실당 인원 (요금은 1실 기준)
+  // 요금은 객실당(1실 1박) — 검색 인원은 요금 계산에 쓰지 않고 예약 링크에만 넘긴다
   const rooms = Math.max(1, search?.rooms ?? 1);
   const totalAdults = Math.max(1, search?.adults ?? 2);
   const totalChildren = Math.max(0, search?.children ?? 0);
-  const adults = Math.ceil(totalAdults / rooms);
-  const children = Math.ceil(totalChildren / rooms);
   const nights = Math.max(1, search?.nights ?? 1);
   const checkIn = search?.checkIn && search.checkIn >= today && search.checkIn <= lastStart ? search.checkIn : null;
   const initStart = checkIn ?? today;
@@ -318,7 +312,7 @@ export default function HotelTariffModal({ hotelId, search, onClose }: { hotelId
       setErr(t.err[e]);
       return;
     }
-    const q: TariffQuery = { hotelId: hotel.id, start, end, adults, children };
+    const q: TariffQuery = { hotelId: hotel.id, start, end };
     const pickDay = (r: TariffResult) => setDay(checkIn && r.dates.includes(checkIn) ? checkIn : r.dates[0]);
     const hit = cachedTariff(q);
     setErr(null);
@@ -542,7 +536,7 @@ export default function HotelTariffModal({ hotelId, search, onClose }: { hotelId
                 <button type="button" onClick={() => run(draftStart, draftEnd)} disabled={loading || !!draftErr} className={`rounded px-4 py-1.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 ${stale && !draftErr ? 'bg-brand-500 ring-2 ring-brand-200 hover:bg-brand-600' : 'bg-slate-800 hover:bg-slate-700'}`}>
                   {loading ? t.running : t.run}
                 </button>
-                <span className="text-[11px] text-slate-500">{t.perRoom(adults, children, rooms)}</span>
+                <span className="text-[11px] text-slate-500">{t.perRoom}</span>
                 <span className="ml-auto text-[10px] text-slate-400">{t.quota(used)}</span>
               </div>
               <p className={`mt-1 text-[11px] ${draftErr || err ? 'font-semibold text-rose-600' : 'text-slate-400'}`} role={draftErr || err ? 'alert' : undefined}>
@@ -590,14 +584,9 @@ export default function HotelTariffModal({ hotelId, search, onClose }: { hotelId
                   <p className="mt-1 text-[11px] text-slate-400">
                     {t.meta(md(result.query.start), md(result.query.end), result.dates.length, hm(result.fetchedAt), fromCache)} · {t.basis(hotel.currency)} · {t.filterNote}
                   </p>
-                  {result.excluded.length > 0 && (
-                    <ul className="mt-1 space-y-0.5 text-[11px] text-amber-700">
-                      {result.excluded.map(({ room }) => <li key={room.id}>※ {t.excluded(room.name, room.maxAdults, room.maxOcc)}</li>)}
-                    </ul>
-                  )}
 
                   {rows.length === 0 ? (
-                    <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-4 py-8 text-center text-[13px] text-slate-500">{result.rows.length === 0 ? t.noRooms(adults, children) : t.noRows}</p>
+                    <p className="mt-3 rounded border border-slate-200 bg-slate-50 px-4 py-8 text-center text-[13px] text-slate-500">{t.noRows}</p>
                   ) : view === 'calendar' ? (
                     <div className="mt-2 grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
                       <div className="grid grid-cols-7 content-start gap-1">

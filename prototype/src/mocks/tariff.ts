@@ -8,15 +8,16 @@ import { MARKET_ONLY_RULES } from './marketOnlyRates';
  *   타리프는 저장된 표가 아니라 ELLIS가 **조회할 때마다 실시간으로 계산**한다(재고·판매 제한·여행사 판매 규칙·마크업).
  *   날짜 수 × 룸타입 × 요금제만큼 계산이 늘어 서버 부하가 크다 → **한 번 조회는 최대 1개월(31일)**,
  *   조회 버튼을 눌러야 계산, 같은 조건은 10분 동안 결과 재사용, 사용자당 조회 한도.
- *   요금은 룸타입·요금제·인원별로 다르다 → 룸타입 × 요금제 행, 인원 초과 룸타입 제외, 요금제별 판매 제한.
- * 프로토타입: 호텔 기준가에서 룸타입·요금제·인원·요일·성수기 가중과 결정론적 변동으로 만든다. **프로토타입 · 폐기 가능.**
+ *   요금은 룸타입·요금제별로 다르다 → 룸타입 × 요금제 행, 요금제별 판매 제한.
+ *   요금은 **객실당(1실 1박)**이다. 인원은 요금에 넣지 않는다(Aiden 2026-12-04). 룸타입마다 최대 인원만 보여 준다.
+ * 프로토타입: 호텔 기준가에서 룸타입·요금제·요일·성수기 가중과 결정론적 변동으로 만든다. **프로토타입 · 폐기 가능.**
  */
 
 /** 한 번 조회할 수 있는 최대 일수 (1개월) */
 export const MAX_DAYS = 31;
 /** 시작일 한도 — 오늘부터 365일(판매 기간) */
 export const MAX_AHEAD_DAYS = 365;
-/** 같은 조건(호텔·기간·인원) 결과 재사용 시간 */
+/** 같은 조건(호텔·기간) 결과 재사용 시간 */
 export const CACHE_MINUTES = 10;
 /** 사용자당 조회 한도: QUERY_WINDOW_MIN분에 QUERY_LIMIT건 (재사용 결과는 세지 않음) */
 export const QUERY_LIMIT = 20;
@@ -65,10 +66,6 @@ export interface TariffQuery {
   hotelId: string;
   start: string;
   end: string;
-  /** 객실당 성인 */
-  adults: number;
-  /** 객실당 아동 */
-  children: number;
 }
 
 export interface TariffResult {
@@ -76,8 +73,6 @@ export interface TariffResult {
   dates: string[];
   rooms: TariffRoom[];
   rows: TariffRow[];
-  /** 인원 조건 때문에 뺀 룸타입 */
-  excluded: { room: TariffRoom; reason: 'adults' | 'occupancy' }[];
   fetchedAt: number;
 }
 
@@ -201,9 +196,6 @@ export function plansOf(hotelId: string): TariffPlan[] {
   return out;
 }
 
-/** 인원 가중 (객실당) — 1인 사용 할인, 3인 엑스트라 베드, 아동 1명당 가산 */
-const occFactor = (adults: number, children: number) => (adults <= 1 ? 0.9 : adults === 2 ? 1 : 1.28 + (adults - 3) * 0.25) + children * 0.12;
-
 /** 연말연시 성수기 (시연 규칙) */
 const isPeak = (d: string) => {
   const md = d.slice(5);
@@ -214,18 +206,10 @@ const isPeak = (d: string) => {
 export function computeTariff(q: TariffQuery, today: string): TariffResult {
   const h = allHotels().find((x) => x.id === q.hotelId);
   const dates = datesBetween(q.start, q.end);
-  if (!h) return { query: q, dates, rooms: [], rows: [], excluded: [], fetchedAt: Date.now() };
+  if (!h) return { query: q, dates, rooms: [], rows: [], fetchedAt: Date.now() };
   const cur = h.city.currency;
-  const all = roomsOf(h.id);
-  const excluded: TariffResult['excluded'] = [];
-  const rooms = all.filter((r) => {
-    if (q.adults > r.maxAdults) excluded.push({ room: r, reason: 'adults' });
-    else if (q.adults + q.children > r.maxOcc) excluded.push({ room: r, reason: 'occupancy' });
-    else return true;
-    return false;
-  });
+  const rooms = roomsOf(h.id);
   const roomById = new Map(rooms.map((r) => [r.id, r]));
-  const occ = occFactor(q.adults, q.children);
   const rows: TariffRow[] = plansOf(h.id)
     .filter((p) => roomById.has(p.roomId))
     .map((p) => {
@@ -246,7 +230,7 @@ export function computeTariff(q: TariffQuery, today: string): TariffResult {
           else if (p.marketOnly && r > 0.9) status = 'closed';
           else if (r < 0.05) status = 'on_request';
           const vary = 0.96 + hash(`${h.id}|v|${date}`) * 0.08;
-          const factor = room.factor * p.factor * occ * (weekend ? 1.18 : 1) * (peak ? 1.32 : 1) * vary;
+          const factor = room.factor * p.factor * (weekend ? 1.18 : 1) * (peak ? 1.32 : 1) * vary;
           const rate = status === 'sold_out' || status === 'closed' ? null : roundFor(h.base * factor * 1.12 * 1.1, cur);
           const md = date.slice(5);
           const minStay = md >= '12-30' || md <= '01-02' ? 2 : undefined;
@@ -254,7 +238,7 @@ export function computeTariff(q: TariffQuery, today: string): TariffResult {
         }),
       };
     });
-  return { query: q, dates, rooms, rows, excluded, fetchedAt: Date.now() };
+  return { query: q, dates, rooms, rows, fetchedAt: Date.now() };
 }
 
 export interface LowestDay extends TariffDay {
@@ -277,7 +261,7 @@ export function lowestByDay(rows: TariffRow[], dates: string[]): LowestDay[] {
 }
 
 // ───────────── 결과 재사용 · 조회 한도 ─────────────
-const keyOf = (q: TariffQuery) => `${q.hotelId}|${q.start}|${q.end}|${q.adults}|${q.children}`;
+const keyOf = (q: TariffQuery) => `${q.hotelId}|${q.start}|${q.end}`;
 const cache = new Map<string, TariffResult>();
 
 export function cachedTariff(q: TariffQuery): TariffResult | null {
@@ -383,8 +367,8 @@ export function tariffCsvSection(h: TariffHotel, r: TariffResult, agency: string
   lines.push(
     esc(
       ko
-        ? `기간 ${q.start} ~ ${q.end} (${r.dates.length}일) · 객실당 성인 ${q.adults} · 아동 ${q.children} · 통화 ${h.currency} · 1실 1박 청구 금액(세금 포함) · ${agency} 전용 · 조회 ${stamp}`
-        : `Period ${q.start} ~ ${q.end} (${r.dates.length} days) · Per room: ${q.adults} adults, ${q.children} children · Currency ${h.currency} · Billing amount per room per night incl. tax · For ${agency} · Retrieved ${stamp}`,
+        ? `기간 ${q.start} ~ ${q.end} (${r.dates.length}일) · 통화 ${h.currency} · 1실 1박 청구 금액(세금 포함, 인원과 무관) · ${agency} 전용 · 조회 ${stamp}`
+        : `Period ${q.start} ~ ${q.end} (${r.dates.length} days) · Currency ${h.currency} · Billing amount per room per night incl. tax (not per person) · For ${agency} · Retrieved ${stamp}`,
     ),
   );
   lines.push(
@@ -417,9 +401,6 @@ export function tariffCsvSection(h: TariffHotel, r: TariffResult, agency: string
         .join(','),
     );
   });
-  r.excluded.forEach(({ room }) =>
-    lines.push(esc(ko ? `※ ${room.name}: 객실당 인원 조건(성인 ${q.adults}·아동 ${q.children})을 넘어 제외 (최대 성인 ${room.maxAdults} / 총 ${room.maxOcc})` : `* ${room.name}: excluded, exceeds occupancy (max ${room.maxAdults} adults / ${room.maxOcc} total)`)),
-  );
   lines.push(esc(ko ? '참고용 요금입니다. 예약 시점의 요금과 재고가 우선합니다. RQ = 온리퀘스트, - = 판매 안 함, (n박~) = 최소 숙박. 외부 공개 금지.' : 'Reference rates. Rates and availability at booking prevail. RQ = on request, - = not on sale, (min nN) = minimum stay. Confidential.'));
   return lines;
 }

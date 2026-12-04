@@ -33,7 +33,7 @@ ok('R8 월 경계(12/18~1/17)=31일', spanDays('2026-12-18', '2027-01-17') === M
 
 // ── 룸타입 × 요금제 ──
 const H = 'HTL-OSA-16'; // KOKO HOTEL
-const q2 = { hotelId: H, start: '2026-12-18', end: '2027-01-17', adults: 2, children: 0 };
+const q2 = { hotelId: H, start: '2026-12-18', end: '2027-01-17' };
 const r2 = computeTariff(q2, today);
 ok('M1 날짜 수 = 31', r2.dates.length === 31);
 ok('M2 룸타입 3개 이상', r2.rooms.length >= 3, `${r2.rooms.length}개: ${r2.rooms.map((r) => r.name).join(', ')}`);
@@ -79,24 +79,13 @@ const r7 = computeTariff({ ...q2, end: addDays(q2.start, 6) }, today);
 ok('M13 기간 길이와 상관없이 같은 날짜는 같은 요금·상태', r7.dates.length === 7 && r7.rows.every((r, i) => r.days.every((d, j) => d.rate === r2.rows[i].days[j].rate && d.status === r2.rows[i].days[j].status)));
 
 // ── 인원 ──
-const r3 = computeTariff({ ...q2, adults: 3 }, today);
-ok('P1 성인 3명: 최대 성인 2 룸타입 제외', r3.excluded.length > 0 && r3.excluded.every((e) => e.room.maxAdults < 3), r3.excluded.map((e) => e.room.name).join(', '));
-ok('P2 성인 3명: 남은 룸타입은 모두 3명 수용', r3.rooms.every((r) => r.maxAdults >= 3));
-const r3room = r3.rooms[0];
-const a2 = r2.rows.find((r) => r.plan.roomId === r3room?.id && r.plan.plan === '베스트 플렉시블');
-const a3 = r3.rows.find((r) => r.plan.roomId === r3room?.id && r.plan.plan === '베스트 플렉시블');
-const d2 = a2?.days.find((d) => d.rate !== null); const d3 = a3?.days.find((d) => d.date === d2?.date);
-ok('P3 같은 룸·요금제·날짜에서 성인 3 요금 > 성인 2 요금', !!d2 && !!d3 && d3.rate !== null && d2.rate !== null && d3.rate > d2.rate, `${d2?.rate} → ${d3?.rate}`);
-const r1 = computeTariff({ ...q2, adults: 1 }, today);
-const d1 = r1.rows[0].days.find((d) => d.date === r2.rows[0].days.find((x) => x.rate !== null)!.date);
-ok('P4 성인 1 요금 < 성인 2 요금(1인 사용)', !!d1 && d1.rate !== null && d1.rate < (r2.rows[0].days.find((x) => x.date === d1.date)!.rate ?? 0));
-const rc = computeTariff({ ...q2, adults: 2, children: 2 }, today);
-ok('P5 성인 2+아동 2: 총 인원 3 룸타입 제외', rc.excluded.some((e) => e.reason === 'occupancy'), rc.excluded.map((e) => `${e.room.name}(${e.reason})`).join(', '));
-const r4 = computeTariff({ ...q2, adults: 4 }, today);
-ok('P6 성인 4명: 수용 가능 룸타입 없음 → 행 0개, 전부 제외 목록', r4.rows.length === 0 && r4.excluded.length === roomsOf(H).length);
+// 요금은 객실당(1실 1박) — 인원은 조회 조건에도 요금에도 없다 (Aiden 2026-12-04)
+ok('P1 조회 조건 = 호텔·시작일·종료일 (인원 없음)', Object.keys(r2.query).sort().join(',') === 'end,hotelId,start');
+ok('P2 룸타입을 인원으로 빼지 않음(호텔의 룸타입 전부)', r2.rooms.length === roomsOf(H).length);
+ok('P3 모든 룸타입에 최대 인원 정보', r2.rooms.every((r) => r.maxAdults >= 1 && r.maxOcc >= r.maxAdults));
 
 // ── Market Only ──
-const mo = computeTariff({ hotelId: 'HTL-OSA-11', start: '2026-12-18', end: '2026-12-31', adults: 2, children: 0 }, today);
+const mo = computeTariff({ hotelId: 'HTL-OSA-11', start: '2026-12-18', end: '2026-12-31' }, today);
 ok('MO1 Market Only 요금제는 대표 룸타입에만 1개', mo.rows.filter((r) => r.plan.marketOnly).length === 1 && mo.rows.find((r) => r.plan.marketOnly)!.plan.roomId === 'r1');
 ok('MO2 Market Only 없는 호텔은 0개', r2.rows.every((r) => !r.plan.marketOnly));
 
@@ -109,7 +98,7 @@ ok('A2 비공개 호텔 access=restricted', hs.find((h) => h.id === 'HTL-TYO-02'
 ok('C1 저장 전 재사용 없음', cachedTariff(q2) === null);
 storeTariff(r2);
 ok('C2 같은 조건 재사용', cachedTariff(q2) === r2);
-ok('C3 인원이 다르면 재사용 안 함', cachedTariff({ ...q2, adults: 3 }) === null);
+ok('C3 호텔이 다르면 재사용 안 함', cachedTariff({ ...q2, hotelId: 'HTL-OSA-11' }) === null);
 ok('C4 기간이 다르면 재사용 안 함', cachedTariff({ ...q2, end: '2027-01-16' }) === null);
 recordQueries(QUERY_LIMIT - 1);
 ok('L1 19건 사용 후 1건 가능', retryAfterSec(1) === 0 && queriesUsed() === QUERY_LIMIT - 1);
@@ -127,13 +116,12 @@ ok('S1 예전 3개월 구독값은 1개월(31일)로 바뀜', s.days === 31 && s
 // ── CSV ──
 const koko = hs.find((h) => h.id === H)!;
 const csv = tariffCsvSection(koko, r2, 'ATTIC TOURS', true);
-ok('X1 머리에 기간·일수·인원·고객사', /기간 2026-12-18 ~ 2027-01-17 \(31일\)/.test(csv[1]) && /성인 2/.test(csv[1]) && /ATTIC TOURS/.test(csv[1]));
+ok('X1 머리에 기간·일수·1실 1박(인원과 무관)·고객사', /기간 2026-12-18 ~ 2027-01-17 \(31일\)/.test(csv[1]) && /1실 1박 청구 금액\(세금 포함, 인원과 무관\)/.test(csv[1]) && !/성인/.test(csv[1]) && /ATTIC TOURS/.test(csv[1]));
 ok('X2 열 = 5 + 31일', csv[2].split(',').length === 5 + 31);
 ok('X3 행 수 = 요금제 행 + 머리 3 + 안내 1', csv.length === r2.rows.length + 4);
 ok('X4 월 경계 날짜 열(12-31, 01-01)', csv[2].includes('12-31') && csv[2].includes('01-01'));
 ok('X5 최소 숙박 표기 (2박~)', csv.some((l) => l.includes('(2박~)')));
-const csv3 = tariffCsvSection(koko, r3, 'ATTIC TOURS', true);
-ok('X6 인원 제외 룸타입 안내 줄', csv3.filter((l) => l.startsWith('※')).length === r3.excluded.length);
+ok('X6 룸타입별 최대 인원 열', csv.slice(3, 3 + r2.rows.length).every((l) => /성인 \d \/ 총 \d/.test(l)));
 ok('X7 안내 문구(외부 공개 금지)', csv[csv.length - 1].includes('외부 공개 금지'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
