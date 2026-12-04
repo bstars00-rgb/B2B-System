@@ -15,7 +15,6 @@ import MVillagePavilion, { MVillageBanner } from './MVillagePavilion';
 import OpPointsPage from './OpPointsPage';
 import PlaybookPage from './PlaybookPage';
 import PortalSidebar, { type PortalView } from './PortalSidebar';
-import TariffPage from './TariffPage';
 import StaffPage from './StaffPage';
 import { loadBookings, saveBookings, subscribeBookings } from '../utils/bookingStore';
 import { applyBusToBookings } from '../utils/groupInquiryStore';
@@ -36,7 +35,7 @@ import { applyDark, loadDark, saveDark } from '../utils/theme';
 const INITIAL_VIEW: PortalView = (() => {
   try {
     const v = new URLSearchParams(window.location.search).get('view');
-    return v === 'group-inquiry' || v === 'create-booking' || v === 'tariff' ? v : 'bookings';
+    return v === 'group-inquiry' || v === 'create-booking' ? v : 'bookings';
   } catch {
     return 'bookings';
   }
@@ -46,7 +45,6 @@ const TAB_LABELS: Record<PortalView, string> = {
   dashboard: 'Dashboard',
   bookings: 'Bookings',
   'create-booking': 'Create Booking',
-  tariff: 'Hotel Tariff',
   'group-inquiry': 'Group Inquiry',
   mvillage: 'M Village',
   'op-points': 'OP Points',
@@ -330,8 +328,6 @@ export default function AiSearchPage({ onLogout }: AiSearchPageProps) {
           <BoardPage kind="notice" portalLang={portalLang} />
         ) : view === 'create-booking' ? (
           <CreateBookingPage prefill={bookingPrefill} onGroupInquiry={() => navigate('group-inquiry')} />
-        ) : view === 'tariff' ? (
-          <TariffPage portalLang={portalLang} />
         ) : view === 'group-inquiry' ? (
           <GroupInquiryPage
             onCreateBooking={(b) => setBookings((prev) => [b, ...prev])}

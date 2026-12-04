@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { RoomEarnBadge } from './EarnBadge';
+import HotelTariffModal from './HotelTariffModal';
 import MarketOnlyTag from './MarketOnlyTag';
 import type { HotelGroup, RateResult, SearchConditions } from '../types';
-import { buildCityResults, hotelCodeOf, hotelContentOf } from '../mocks/hotelDb';
+import { buildCityResults, hotelContentOf } from '../mocks/hotelDb';
 import { nextSearchId } from '../mocks';
 import { formatDateTime } from '../utils/format';
 import DatePicker from './DatePicker';
@@ -63,6 +64,8 @@ const barSelect =
  */
 export default function HotelRoomListPage({ group, conditions, onBack, onSelectRate, onConditionsChange, standalone }: Props) {
   const [showAll, setShowAll] = useState(false);
+  /** 호텔 타리프(월 요금 캘린더) 창 */
+  const [tariffOpen, setTariffOpen] = useState(false);
 
   /** 적용된 검색 조건 (초기값 = 진입 조건, Select 재검색 시 갱신) */
   const [conds, setConds] = useState<SearchConditions>(conditions);
@@ -150,15 +153,14 @@ export default function HotelRoomListPage({ group, conditions, onBack, onSelectR
       <div className="rounded border border-slate-200 px-5 py-4">
         <h3 className="text-base font-bold text-slate-900">
           [{content.code}] {group.hotel_name}{' '}
-          <a
-            href={`./?view=tariff&th=${hotelCodeOf(group.hotel_id)}`}
-            target="_blank"
-            rel="noreferrer"
-            title="호텔 타리프 — 이 호텔의 월 요금 캘린더 (새 탭)"
+          <button
+            type="button"
+            onClick={() => setTariffOpen(true)}
+            title="호텔 타리프 — 이 호텔의 월 요금 캘린더·요금표·엑셀 다운로드"
             className="ml-1 rounded border border-slate-300 px-2 py-0.5 align-middle text-[11px] font-medium text-slate-600 hover:border-brand-400 hover:text-brand-600"
           >
-            📅 Monthly rates
-          </a>{' '}
+            📅 Tariff
+          </button>{' '}
           <span className="ml-1 text-xs font-semibold text-amber-500">{group.star_rating} Star</span>
         </h3>
         <p className="mt-0.5 text-xs text-slate-500">{content.address}</p>
@@ -413,6 +415,13 @@ export default function HotelRoomListPage({ group, conditions, onBack, onSelectR
           />
         ))}
       </div>
+      {tariffOpen && (
+        <HotelTariffModal
+          hotelId={group.hotel_id}
+          search={{ checkIn: conds.check_in, nights: conds.nights, rooms: conds.rooms, adults: conds.adults, children: conds.children }}
+          onClose={() => setTariffOpen(false)}
+        />
+      )}
     </div>
   );
 }

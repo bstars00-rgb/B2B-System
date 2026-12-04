@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { HotelEarnBadge } from './EarnBadge';
 import MarketOnlyTag, { marketOnlyText } from './MarketOnlyTag';
 import { hasMarketOnly } from '../mocks/marketOnlyRates';
+import HotelTariffModal from './HotelTariffModal';
 import type { HotelGroup, SearchConditions } from '../types';
 import {
   buildCityResults,
@@ -109,6 +110,8 @@ export default function CreateBookingPage({ prefill, onGroupInquiry }: { prefill
   const [typeSel, setTypeSel] = useState<string[]>([]);
   const [brandSel, setBrandSel] = useState<string[]>([]);
   const [rateMax, setRateMax] = useState<number | null>(null);
+  /** 호텔 타리프(월 요금 캘린더) 창 — 검색 결과 호텔 카드에서 연다 (docs/plan/feature-hotel-tariff-calendar.md) */
+  const [tariffFor, setTariffFor] = useState<string | null>(null);
   /** 마켓 전용요금이 있는 호텔만 (docs/plan/feature-market-only-rate-tag.md) */
   const [marketOnlySel, setMarketOnlySel] = useState(false);
   const [page, setPage] = useState(1);
@@ -616,6 +619,14 @@ export default function CreateBookingPage({ prefill, onGroupInquiry }: { prefill
                     </div>
                     <button
                       type="button"
+                      onClick={() => setTariffFor(g.hotel_id)}
+                      title="호텔 타리프 — 이 호텔의 월 요금 캘린더·요금표·엑셀 다운로드"
+                      className="shrink-0 rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-brand-400 hover:text-brand-600"
+                    >
+                      📅 Tariff
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openHotelTab(g)}
                       title="새 탭에서 룸리스트 열기 — 이 검색 결과는 유지됩니다 (실사이트 동일)"
                       className="shrink-0 rounded border border-slate-300 px-4 py-1.5 text-xs font-medium text-slate-700 hover:border-brand-400 hover:text-brand-600"
@@ -668,6 +679,13 @@ export default function CreateBookingPage({ prefill, onGroupInquiry }: { prefill
       <p className="mt-2 text-[10px] text-slate-400">
         실제 포털 Create Booking 화면 클론 (Mock Data) — 호텔 사진은 데모용 실사진, 지도는 자리 표시자입니다.
       </p>
+      {tariffFor && searched && (
+        <HotelTariffModal
+          hotelId={tariffFor}
+          search={{ checkIn: searched.conditions.check_in, nights: searched.conditions.nights, rooms: searched.conditions.rooms, adults: searched.conditions.adults, children: searched.conditions.children }}
+          onClose={() => setTariffFor(null)}
+        />
+      )}
     </div>
   );
 }

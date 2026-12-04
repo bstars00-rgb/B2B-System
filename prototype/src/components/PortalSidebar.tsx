@@ -9,7 +9,7 @@ import EnhBadge from './EnhBadge';
  * ※ AI 요금 검색 메뉴는 2026-07-27 삭제 — ELLIS MCP는 마켓플레이스 내장이 아니라 고객사 Claude 플러그인 방식.
  */
 
-export type PortalView = 'dashboard' | 'bookings' | 'create-booking' | 'tariff' | 'group-inquiry' | 'mvillage' | 'op-points' | 'faq' | 'notice' | 'staff';
+export type PortalView = 'dashboard' | 'bookings' | 'create-booking' | 'group-inquiry' | 'mvillage' | 'op-points' | 'faq' | 'notice' | 'staff';
 
 interface Props {
   view: PortalView;
@@ -49,12 +49,6 @@ const MENU: MenuSection[] = [
       },
       { view: 'bookings', label: 'Bookings', keywords: ['예약', '예약목록', 'reservation'] },
       { view: 'create-booking', label: 'Create Booking', keywords: ['예약생성', '호텔검색', 'hotel search'] },
-      {
-        view: 'tariff',
-        label: 'Hotel Tariff',
-        enh: '호텔 타리프 — 호텔별 월 요금 캘린더·요금표·엑셀 다운로드·메일 구독 (1.5차)',
-        keywords: ['타리프', '요금표', '요금 캘린더', 'tariff', 'rate calendar', '월별 요금'],
-      },
       {
         view: 'group-inquiry',
         label: 'Group Inquiry',

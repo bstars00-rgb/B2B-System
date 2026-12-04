@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import EnhBadge from './EnhBadge';
+import { loadPortalLang } from '../utils/portalLang';
 import MarketOnlyTag from './MarketOnlyTag';
 import { todayIso } from '../utils/dashboardStats';
-import type { PortalLang } from '../utils/portalLang';
 import {
   daysInMonth,
   downloadCsv,
@@ -14,6 +14,7 @@ import {
   saveSub,
   tariffCsvSection,
   tariffHotels,
+  type TariffHotel,
   tariffMonth,
   type DayStatus,
   type TariffDay,
@@ -21,8 +22,9 @@ import {
 } from '../mocks/tariff';
 
 /**
- * Hotel Tariff — 호텔별 월 요금 캘린더 (1.5차, 2026-12-04). 기획: docs/plan/feature-hotel-tariff-calendar.md
- * 지금은 세일즈가 매일 ELLIS에서 요금을 내려받아 양식을 맞춰 메일로 보낸다 → 여행사가 직접 보고 내려받고 메일로 구독.
+ * 호텔 타리프 — 호텔별 월 요금 캘린더 (1.5차, 2026-12-04). 기획: docs/plan/feature-hotel-tariff-calendar.md
+ * 별도 메뉴 없이 Create Booking 검색 결과의 호텔 카드(및 룸 리스트)에서 연다 (2026-12-04 Aiden).
+ * 지금은 세일즈가 매일 ELLIS에서 요금을 내려받아 양식을 맞춰 메일로 보낸다 → 여행사가 검색하다가 바로 보고 내려받고 메일로 구독.
  * 달력(일별 최저 판매 요금) · 요금표(요금제 × 날짜) · 날짜 상세 → 그 날짜로 예약 · 엑셀(CSV) 다운로드 · 메일 구독(시연).
  * **프로토타입 · 폐기 가능.**
  */
@@ -32,12 +34,12 @@ const LOGIN_EMAIL = 'tyosales@attic-tours.com';
 
 const TX = {
   ko: {
-    title: 'Hotel Tariff',
-    sub: '호텔별 월 요금 캘린더 · 직계약 호텔 · 1실 1박 청구 금액(세금 포함)',
-    search: '호텔명 또는 코드',
+    title: '호텔 타리프',
+    sub: '월 요금 캘린더 · 1실 1박 청구 금액(세금 포함)',
     favs: '관심 호텔',
-    noFavs: '★를 눌러 관심 호텔을 추가하세요.',
-    all: '전체 호텔',
+    favAdd: '☆ 관심 호텔에 추가',
+    favOn: '★ 관심 호텔',
+    noFavs: '관심 호텔이 없습니다. ☆를 눌러 추가하세요.',
     calendar: '달력',
     table: '요금표',
     allPlans: '전체 요금제 (날짜별 최저 판매 요금)',
@@ -47,7 +49,7 @@ const TX = {
     mailOn: '메일 구독 중',
     legend: { available: '판매', on_request: '온리퀘스트', sold_out: '만실', closed: '판매 안 함' } as Record<DayStatus, string>,
     minStay: (n: number) => `최소 ${n}박`,
-    restricted: '이 호텔은 타리프를 제공하지 않습니다. 날짜를 정해 Create Booking에서 검색해 주세요.',
+    restricted: '이 호텔은 타리프를 제공하지 않습니다. 날짜를 정해 룸 리스트에서 확인해 주세요.',
     pickDay: '날짜를 누르면 요금제별 요금이 보입니다.',
     book: '이 날짜로 예약 →',
     meal: { breakfast: '조식 포함', room_only: '조식 불포함' },
@@ -73,18 +75,18 @@ const TX = {
     preview: '샘플 메일',
     close: '닫기',
     mailSubject: (n: number) => `[오마이호텔 마켓플레이스] 호텔 타리프 ${n}곳`,
-    mailBody: (n: number, r: string) => [`${AGENCY} 담당자님,`, `관심 호텔 ${n}곳의 ${r} 타리프를 첨부합니다.`, '요금은 참고용이며 예약 시점의 요금과 재고가 우선합니다.', '구독 설정은 Hotel Tariff 화면에서 바꾸거나 끌 수 있습니다.'],
+    mailBody: (n: number, r: string) => [`${AGENCY} 담당자님,`, `관심 호텔 ${n}곳의 ${r} 타리프를 첨부합니다.`, '요금은 참고용이며 예약 시점의 요금과 재고가 우선합니다.', '구독 설정은 Create Booking의 호텔 타리프 창에서 바꾸거나 끌 수 있습니다.'],
     days: ['일', '월', '화', '수', '목', '금', '토'],
     prev: '이전 달',
     next: '다음 달',
   },
   en: {
-    title: 'Hotel Tariff',
-    sub: 'Monthly rate calendar per hotel · direct-contract hotels · billing amount per room per night incl. tax',
-    search: 'Hotel name or code',
+    title: 'Hotel tariff',
+    sub: 'Monthly rate calendar · billing amount per room per night incl. tax',
     favs: 'My hotels',
-    noFavs: 'Tap ★ to add hotels.',
-    all: 'All hotels',
+    favAdd: '☆ Add to My hotels',
+    favOn: '★ In My hotels',
+    noFavs: 'No hotels yet. Tap ☆ to add this hotel.',
     calendar: 'Calendar',
     table: 'Tariff table',
     allPlans: 'All rate plans (lowest rate on sale per day)',
@@ -94,7 +96,7 @@ const TX = {
     mailOn: 'Subscribed',
     legend: { available: 'On sale', on_request: 'On request', sold_out: 'Full', closed: 'Not on sale' } as Record<DayStatus, string>,
     minStay: (n: number) => `Min ${n} nights`,
-    restricted: 'This hotel does not share a tariff. Please search your dates in Create Booking.',
+    restricted: 'This hotel does not share a tariff. Please check your dates in the room list.',
     pickDay: 'Tap a date to see the rate of each plan.',
     book: 'Book this date →',
     meal: { breakfast: 'Breakfast', room_only: 'Room only' },
@@ -120,7 +122,7 @@ const TX = {
     preview: 'Sample email',
     close: 'Close',
     mailSubject: (n: number) => `[OHMYHOTEL Marketplace] Hotel tariffs · ${n} hotels`,
-    mailBody: (n: number, r: string) => [`Dear ${AGENCY} team,`, `Attached are the tariffs of your ${n} hotels for ${r}.`, 'Rates are for reference; rates and availability at booking prevail.', 'You can change or stop this subscription on the Hotel Tariff screen.'],
+    mailBody: (n: number, r: string) => [`Dear ${AGENCY} team,`, `Attached are the tariffs of your ${n} hotels for ${r}.`, 'Rates are for reference; rates and availability at booking prevail.', 'You can change or stop this subscription in the hotel tariff window of Create Booking.'],
     days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
     prev: 'Previous month',
     next: 'Next month',
@@ -146,36 +148,29 @@ const addMonth = (ym: string, n: number) => {
   const d = new Date(y, m - 1 + n, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
-const nextDay = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00`);
-  d.setDate(d.getDate() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 const fmt = (v: number, cur: string) =>
   v.toLocaleString('en-US', { minimumFractionDigits: ['JPY', 'KRW', 'VND'].includes(cur) ? 0 : 2, maximumFractionDigits: ['JPY', 'KRW', 'VND'].includes(cur) ? 0 : 2 });
 
-/** ?view=tariff&th=<호텔코드> 로 열면 그 호텔 */
-const initialHotelId = (() => {
-  try {
-    const code = new URLSearchParams(window.location.search).get('th');
-    return code ? tariffHotels().find((h) => h.code === code)?.id ?? null : null;
-  } catch {
-    return null;
-  }
-})();
+/** 예약 링크에 넘길 검색 조건 (Create Booking 검색값) */
+export interface TariffSearch {
+  checkIn?: string | null;
+  nights?: number | null;
+  rooms?: number | null;
+  adults?: number | null;
+  children?: number | null;
+}
 
-export default function TariffPage({ portalLang }: { portalLang: PortalLang }) {
-  const ko = portalLang === 'ko';
+export default function HotelTariffModal({ hotelId, search, onClose }: { hotelId: string; search?: TariffSearch; onClose: () => void }) {
+  const ko = loadPortalLang() === 'ko';
   const t = ko ? TX.ko : TX.en;
   const today = todayIso();
   const hotels = useMemo(() => tariffHotels(), []);
   const [favs, setFavs] = useState<string[]>(loadFavs);
-  const [hotelId, setHotelId] = useState<string>(initialHotelId ?? loadFavs()[0] ?? hotels[0].id);
-  const [ym, setYm] = useState(ymOf(today));
+  const start = search?.checkIn && search.checkIn >= today ? search.checkIn : today;
+  const [ym, setYm] = useState(ymOf(start));
   const [view, setView] = useState<'calendar' | 'table'>('calendar');
   const [planId, setPlanId] = useState<string>('all');
-  const [q, setQ] = useState('');
-  const [day, setDay] = useState<string | null>(null);
+  const [day, setDay] = useState<string | null>(search?.checkIn && search.checkIn >= today ? search.checkIn : null);
   const [toast, setToast] = useState<string | null>(null);
   const [subOpen, setSubOpen] = useState(false);
   const [sub, setSub] = useState<TariffSubscription>(() => loadSub(LOGIN_EMAIL));
@@ -183,7 +178,15 @@ export default function TariffPage({ portalLang }: { portalLang: PortalLang }) {
   const [rcpt, setRcpt] = useState(sub.recipients.join(', '));
   const [preview, setPreview] = useState(false);
 
-  const hotel = hotels.find((h) => h.id === hotelId) ?? hotels[0];
+  const hotel: TariffHotel = hotels.find((h) => h.id === hotelId) ?? hotels[0];
+  const nights = Math.max(1, search?.nights ?? 1);
+  const bookHref = (d: string) => {
+    const co = new Date(`${d}T00:00:00`);
+    co.setDate(co.getDate() + nights);
+    const coIso = `${co.getFullYear()}-${String(co.getMonth() + 1).padStart(2, '0')}-${String(co.getDate()).padStart(2, '0')}`;
+    const q = new URLSearchParams({ hotel: hotel.code, ci: d, co: coIso, nights: String(nights), rooms: String(search?.rooms ?? 1), adt: String(search?.adults ?? 2), chd: String(search?.children ?? 0) });
+    return `${window.location.pathname}?${q.toString()}`;
+  };
   const plans = useMemo(() => plansOf(hotel.id), [hotel.id]);
   const rows = useMemo(() => plans.map((p) => ({ plan: p, days: tariffMonth(hotel.id, p, ym, today) })), [plans, hotel.id, ym, today]);
   const shown = planId === 'all' ? lowestByDay(rows) : rows.find((r) => r.plan.id === planId)?.days ?? [];
@@ -199,18 +202,7 @@ export default function TariffPage({ portalLang }: { portalLang: PortalLang }) {
     setFavs(next);
     saveFavs(next);
   };
-  const pick = (id: string) => {
-    setHotelId(id);
-    setPlanId('all');
-    setDay(null);
-  };
-
-  const filtered = hotels.filter((h) => !q.trim() || h.name.toLowerCase().includes(q.trim().toLowerCase()) || h.code.includes(q.trim()));
   const favHotels = favs.map((id) => hotels.find((h) => h.id === id)).filter((h): h is NonNullable<typeof h> => !!h);
-  const byCity = filtered.reduce<Record<string, typeof hotels>>((acc, h) => {
-    (acc[h.city] ??= []).push(h);
-    return acc;
-  }, {});
 
   const downloadOne = () => {
     const f = `Tariff_${hotel.code}_${ym}_${AGENCY.replace(/\s+/g, '-')}.csv`;
@@ -233,49 +225,21 @@ export default function TariffPage({ portalLang }: { portalLang: PortalLang }) {
   const rangeLabel = t.rangeOpt(subDraft.months);
 
   return (
-    <div className="min-h-0 w-full flex-1 overflow-y-auto bg-slate-50 p-4">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4" role="dialog" aria-modal="true" aria-label={t.title}>
+      <button type="button" aria-label={t.close} onClick={onClose} className="fixed inset-0 h-full w-full cursor-default bg-slate-900/50" />
+      <div className="relative w-full max-w-6xl rounded-lg bg-slate-50 p-4 shadow-2xl">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-1.5 text-[15px] font-bold text-slate-800">
             {t.title}
-            <EnhBadge note="호텔 타리프 — 호텔별 월 요금 캘린더·요금표·엑셀 다운로드·메일 구독. 세일즈가 매일 ELLIS에서 내려받아 보내던 타리프를 여행사가 직접 봅니다 (1.5차). 프로토타입" />
+            <EnhBadge note="호텔 타리프 — Create Booking 검색 결과에서 호텔별 월 요금 캘린더·요금표·엑셀 다운로드·메일 구독. 세일즈가 매일 ELLIS에서 내려받아 보내던 타리프를 여행사가 직접 봅니다 (1.5차). 프로토타입" />
           </h2>
           <p className="text-[11px] text-slate-500">{t.sub}</p>
         </div>
-        <span className="text-[11px] text-slate-400">{AGENCY} · {LOGIN_EMAIL}</span>
+        <button type="button" onClick={onClose} className="rounded border border-slate-300 bg-white px-3 py-1 text-xs text-slate-600 hover:border-slate-400">✕ {t.close}</button>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
-        {/* 호텔 고르기 */}
-        <aside className="rounded-lg border border-slate-200 bg-white p-3 lg:max-h-[calc(100vh-170px)] lg:overflow-y-auto">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs focus:border-brand-400 focus:outline-none" />
-          <p className="mt-3 text-[11px] font-bold text-slate-700">★ {t.favs}</p>
-          {favHotels.length === 0 && <p className="mt-1 text-[11px] text-slate-400">{t.noFavs}</p>}
-          <ul className="mt-1 space-y-0.5">
-            {favHotels.map((h) => (
-              <li key={h.id}>
-                <button type="button" onClick={() => pick(h.id)} className={`w-full rounded px-2 py-1 text-left text-[12px] ${h.id === hotel.id ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-700 hover:bg-slate-50'}`}>
-                  {h.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-[11px] font-bold text-slate-700">{t.all}</p>
-          {Object.entries(byCity).map(([city, list]) => (
-            <div key={city} className="mt-1.5">
-              <p className="px-2 text-[10px] uppercase tracking-wider text-slate-400">{city}</p>
-              {list.map((h) => (
-                <div key={h.id} className={`flex items-center gap-1 rounded px-1 ${h.id === hotel.id ? 'bg-brand-50' : 'hover:bg-slate-50'}`}>
-                  <button type="button" onClick={() => toggleFav(h.id)} aria-label="★" className={`text-[13px] ${favs.includes(h.id) ? 'text-amber-400' : 'text-slate-300 hover:text-amber-300'}`}>★</button>
-                  <button type="button" onClick={() => pick(h.id)} className="min-w-0 flex-1 truncate py-1 text-left text-[12px] text-slate-700" title={`${h.name} [${h.code}]`}>
-                    {h.name}
-                  </button>
-                </div>
-              ))}
-            </div>
-          ))}
-        </aside>
-
+      <div>
         {/* 본문 */}
         <section className="min-w-0 space-y-3">
           <div className="rounded-lg border border-slate-200 bg-white p-3">
@@ -283,6 +247,9 @@ export default function TariffPage({ portalLang }: { portalLang: PortalLang }) {
               <div className="min-w-0">
                 <p className="text-[11px] text-slate-500">[Hotel Code : {hotel.code}] · <span className="text-amber-500">{hotel.star} Star</span> · ◎ {hotel.city}</p>
                 <p className="truncate text-[15px] font-bold text-slate-900">{hotel.name}</p>
+                <button type="button" onClick={() => toggleFav(hotel.id)} className={`mt-0.5 text-[11px] font-semibold ${favs.includes(hotel.id) ? 'text-amber-500' : 'text-slate-400 hover:text-amber-500'}`}>
+                  {favs.includes(hotel.id) ? t.favOn : t.favAdd}
+                </button>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button type="button" onClick={downloadOne} disabled={hotel.restricted} className="rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-brand-400 disabled:cursor-not-allowed disabled:opacity-40">⬇ {t.download}</button>
@@ -378,7 +345,7 @@ export default function TariffPage({ portalLang }: { portalLang: PortalLang }) {
                             ))}
                           </ul>
                           <a
-                            href={`./?hotel=${hotel.code}&ci=${day}&co=${nextDay(day)}&nights=1&rooms=1&adt=2&chd=0`}
+                            href={bookHref(day)}
                             target="_blank"
                             rel="noreferrer"
                             className="mt-3 block rounded bg-brand-500 py-2 text-center text-[12px] font-bold text-white hover:bg-brand-600"
@@ -430,10 +397,11 @@ export default function TariffPage({ portalLang }: { portalLang: PortalLang }) {
           </div>
         </section>
       </div>
+      </div>
 
       {/* 메일 구독 */}
       {subOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-6" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-6" role="dialog" aria-modal="true">
           <button type="button" aria-label={t.close} onClick={() => setSubOpen(false)} className="fixed inset-0 h-full w-full cursor-default bg-slate-900/50" />
           <div className="relative w-full max-w-lg rounded-lg bg-white p-5 shadow-2xl">
             <p className="text-[15px] font-bold text-slate-900">{t.subTitle}</p>
@@ -494,7 +462,7 @@ export default function TariffPage({ portalLang }: { portalLang: PortalLang }) {
         </div>
       )}
 
-      {toast && <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-[12px] text-white shadow-lg">{toast}</div>}
+      {toast && <div className="fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-[12px] text-white shadow-lg">{toast}</div>}
     </div>
   );
 }
