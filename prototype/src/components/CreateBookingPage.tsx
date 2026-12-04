@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { HotelEarnBadge } from './EarnBadge';
 import MarketOnlyTag, { marketOnlyText } from './MarketOnlyTag';
 import { hasMarketOnly } from '../mocks/marketOnlyRates';
-import HotelTariffModal from './HotelTariffModal';
+import HotelTariffModal, { TariffButton } from './HotelTariffModal';
 import type { HotelGroup, SearchConditions } from '../types';
 import {
   buildCityResults,
@@ -617,14 +617,7 @@ export default function CreateBookingPage({ prefill, onGroupInquiry }: { prefill
                         {formatMoney(priceOf(g), g.min_rate.currency)}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setTariffFor(g.hotel_id)}
-                      title="호텔 타리프 — 이 호텔의 월 요금 캘린더·요금표·엑셀 다운로드"
-                      className="shrink-0 rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-brand-400 hover:text-brand-600"
-                    >
-                      📅 Tariff
-                    </button>
+                    <TariffButton hotelId={g.hotel_id} onOpen={() => setTariffFor(g.hotel_id)} />
                     <button
                       type="button"
                       onClick={() => openHotelTab(g)}

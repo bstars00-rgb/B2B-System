@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RoomEarnBadge } from './EarnBadge';
-import HotelTariffModal from './HotelTariffModal';
+import HotelTariffModal, { TariffButton } from './HotelTariffModal';
 import MarketOnlyTag from './MarketOnlyTag';
 import type { HotelGroup, RateResult, SearchConditions } from '../types';
 import { buildCityResults, hotelContentOf } from '../mocks/hotelDb';
@@ -153,14 +153,7 @@ export default function HotelRoomListPage({ group, conditions, onBack, onSelectR
       <div className="rounded border border-slate-200 px-5 py-4">
         <h3 className="text-base font-bold text-slate-900">
           [{content.code}] {group.hotel_name}{' '}
-          <button
-            type="button"
-            onClick={() => setTariffOpen(true)}
-            title="호텔 타리프 — 이 호텔의 월 요금 캘린더·요금표·엑셀 다운로드"
-            className="ml-1 rounded border border-slate-300 px-2 py-0.5 align-middle text-[11px] font-medium text-slate-600 hover:border-brand-400 hover:text-brand-600"
-          >
-            📅 Tariff
-          </button>{' '}
+          <TariffButton hotelId={group.hotel_id} onOpen={() => setTariffOpen(true)} compact />{' '}
           <span className="ml-1 text-xs font-semibold text-amber-500">{group.star_rating} Star</span>
         </h3>
         <p className="mt-0.5 text-xs text-slate-500">{content.address}</p>
