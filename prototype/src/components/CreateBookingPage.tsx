@@ -350,7 +350,8 @@ export default function CreateBookingPage({ prefill, onGroupInquiry }: { prefill
               onChange={(e) => setNights(Number(e.target.value))}
               className={selectCls}
             >
-              {Array.from({ length: 14 }, (_, i) => i + 1).map((n) => (
+              {/* 체크아웃을 달력으로 고르면 14박을 넘을 수 있다 — 선택 칸이 실제 박수를 보여 주도록 목록을 늘린다 */}
+              {Array.from({ length: Math.max(14, nights) }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>{n}</option>
               ))}
             </select>

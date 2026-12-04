@@ -43,7 +43,7 @@ import {
  * 호텔 타리프 창 (1.5차). 기획: docs/plan/feature-hotel-tariff-calendar.md · QA: docs/test/qa-hotel-tariff.md
  * 별도 메뉴 없이 Create Booking 검색 결과의 호텔 카드와 룸 리스트에서 연다 (2026-12-04 Aiden).
  * 요금은 ELLIS가 조회 때마다 실시간 계산 → 한 번에 최대 1개월(31일), 조회 버튼으로만 계산, 같은 조건 10분 재사용, 조회 한도.
- * 룸타입 × 요금제 행. 요금은 객실당(1실 1박)이고 인원과 무관(룸타입마다 최대 인원 표시). 필터는 받은 결과 안에서만(재조회 없음).
+ * 룸타입 × 요금제 행. 요금은 객실당(1실 1박), 검색 인원과 무관하고 룸타입별 기준 인원 요금("성인 n인 기준" 표시). 필터는 받은 결과 안에서만(재조회 없음).
  * **프로토타입 · 폐기 가능.**
  */
 
@@ -54,7 +54,7 @@ const EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 const TX = {
   ko: {
     title: '호텔 타리프',
-    sub: '1실 1박 청구 금액(세금 포함, 인원과 무관) · 룸타입·요금제별 실시간 요금',
+    sub: '1실 1박 청구 금액(세금 포함) · 룸타입별 기준 인원 요금 · 룸타입·요금제별 실시간 요금',
     favAdd: '☆ 관심 호텔에 추가',
     favOn: '★ 관심 호텔',
     favFull: `관심 호텔은 ${MAX_FAVS}곳까지입니다. 다른 호텔을 빼고 추가해 주세요.`,
@@ -65,7 +65,7 @@ const TX = {
       [14, '14일'],
       [31, '1개월'],
     ] as [number, string][],
-    perRoom: '요금은 1실 1박 기준입니다. 룸타입마다 최대 인원을 확인하세요.',
+    perRoom: '요금은 1실 1박, 룸타입별 기준 인원 요금입니다.',
     run: '조회',
     running: '조회 중…',
     rangeHint: `한 번에 최대 ${MAX_DAYS}일(1개월)까지 조회합니다. 요금을 실시간으로 계산하기 때문입니다.`,
@@ -91,20 +91,19 @@ const TX = {
     downloadFavs: '관심 호텔 일괄 다운로드',
     mail: '메일로 받기',
     mailOn: '메일 구독 중',
-    legend: { available: '판매', on_request: '온리퀘스트', sold_out: '만실', closed: '판매 안 함' } as Record<DayStatus, string>,
+    legend: { available: '판매', on_request: 'RQ · 리퀘스트(호텔 확인 후 확정)', sold_out: '만실', closed: '판매 안 함' } as Record<DayStatus, string>,
     minStay: (n: number) => `최소 ${n}박`,
     restricted: '이 호텔은 타리프를 제공하지 않습니다. 날짜를 정해 룸 리스트에서 확인해 주세요.',
-    thirdParty: '3rd party 공급 호텔이라 타리프를 제공하지 않습니다. 룸 리스트에서 날짜별로 확인해 주세요.',
     pickDay: '날짜를 누르면 룸타입·요금제별 요금이 보입니다.',
     book: '이 날짜로 예약 →',
     bookNone: '이 날짜는 판매 중인 요금이 없습니다',
     minStayWarn: (m: number, n: number) => `이 날짜는 최소 ${m}박입니다. 검색 박수(${n}박) 대신 ${m}박으로 룸 리스트를 엽니다.`,
     nightsSum: (n: number) => `${n}박 합계`,
-    nightsSumNa: '합계는 룸 리스트에서 확인',
+    nightsSumNa: (n: number) => `${n}박 합계는 룸 리스트에서 확인`,
     meal: { breakfast: '조식 포함', room_only: '조식 불포함' },
     free: '무료 취소',
     nonref: '환불 불가',
-    maxOcc: (a: number, o: number) => `최대 성인 ${a} / 총 ${o}명`,
+    baseOcc: (a: number) => `성인 ${a}인 기준`,
     roomCol: '룸타입 · 요금제',
     note: '참고용 요금입니다. 예약 시점의 요금과 재고가 우선합니다. 내려받은 파일은 외부에 공개하지 마세요.',
     basis: (cur: string) => `통화 ${cur} · 귀사 판매 조건 적용`,
@@ -140,7 +139,7 @@ const TX = {
   },
   en: {
     title: 'Hotel tariff',
-    sub: 'Billing amount per room per night incl. tax (not per person) · live rates by room type and rate plan',
+    sub: 'Billing amount per room per night incl. tax · rate for the standard occupancy of each room type · live rates by room type and rate plan',
     favAdd: '☆ Add to My hotels',
     favOn: '★ In My hotels',
     favFull: `You can keep up to ${MAX_FAVS} hotels. Remove one first.`,
@@ -151,7 +150,7 @@ const TX = {
       [14, '14 days'],
       [31, '1 month'],
     ] as [number, string][],
-    perRoom: 'Rates are per room per night. Check the max occupancy of each room type.',
+    perRoom: 'Rates are per room per night, for the standard occupancy of each room type.',
     run: 'Search',
     running: 'Searching…',
     rangeHint: `Up to ${MAX_DAYS} days (1 month) per search, because rates are calculated live.`,
@@ -177,20 +176,19 @@ const TX = {
     downloadFavs: 'Download My hotels',
     mail: 'Email me',
     mailOn: 'Subscribed',
-    legend: { available: 'On sale', on_request: 'On request', sold_out: 'Full', closed: 'Not on sale' } as Record<DayStatus, string>,
+    legend: { available: 'On sale', on_request: 'RQ · On request (confirmed after the hotel checks)', sold_out: 'Full', closed: 'Not on sale' } as Record<DayStatus, string>,
     minStay: (n: number) => `Min ${n} nights`,
     restricted: 'This hotel does not share a tariff. Please check your dates in the room list.',
-    thirdParty: 'Third-party supplied hotel, so no tariff. Please check dates in the room list.',
     pickDay: 'Tap a date to see the rate of each room type and plan.',
     book: 'Book this date →',
     bookNone: 'No rate on sale for this date',
     minStayWarn: (m: number, n: number) => `Minimum stay is ${m} nights on this date. The room list opens with ${m} nights instead of ${n}.`,
     nightsSum: (n: number) => `${n}-night total`,
-    nightsSumNa: 'See the room list for the total',
+    nightsSumNa: (n: number) => `See the room list for the ${n}-night total`,
     meal: { breakfast: 'Breakfast', room_only: 'Room only' },
     free: 'Free cancellation',
     nonref: 'Non-refundable',
-    maxOcc: (a: number, o: number) => `Max ${a} adults / ${o} total`,
+    baseOcc: (a: number) => `Rate for ${a} adults`,
     roomCol: 'Room type · Rate plan',
     note: 'Reference rates. Rates and availability at booking prevail. Do not share downloaded files outside your company.',
     basis: (cur: string) => `Currency ${cur} · your selling terms applied`,
@@ -513,7 +511,7 @@ export default function HotelTariffModal({ hotelId, search, onClose }: { hotelId
           </div>
 
           {unavailable ? (
-            <p className="mt-4 rounded border border-slate-200 bg-slate-50 px-4 py-8 text-center text-[13px] text-slate-500">{hotel.access === 'third_party' ? t.thirdParty : t.restricted}</p>
+            <p className="mt-4 rounded border border-slate-200 bg-slate-50 px-4 py-8 text-center text-[13px] text-slate-500">{t.restricted}</p>
           ) : (
             <>
               {/* 조회 조건 — 기간을 바꾸면 조회 버튼을 눌러야 계산 */}
@@ -631,7 +629,7 @@ export default function HotelTariffModal({ hotelId, search, onClose }: { hotelId
                                   <div key={rm.id} className="rounded border border-slate-200 bg-white">
                                     <p className="border-b border-slate-100 px-2.5 py-1.5 text-[12px] font-semibold text-slate-800">
                                       {rm.name}
-                                      <span className="ml-1 text-[10px] font-normal text-slate-400">{t.maxOcc(rm.maxAdults, rm.maxOcc)}</span>
+                                      <span className="ml-1 text-[10px] font-normal text-slate-400">{t.baseOcc(rm.maxAdults)}</span>
                                     </p>
                                     <ul className="divide-y divide-slate-100">
                                       {dayRows
@@ -644,7 +642,7 @@ export default function HotelTariffModal({ hotelId, search, onClose }: { hotelId
                                               <span className="text-[12px] font-bold text-slate-900">{d.rate !== null ? `${hotel.currency} ${fmt(d.rate, hotel.currency)}` : '—'}</span>
                                             </p>
                                             {bookNights > 1 && d.rate !== null && (
-                                              <p className="text-right text-[10px] text-slate-500">{sum !== null ? `${t.nightsSum(bookNights)} ${hotel.currency} ${fmt(sum, hotel.currency)}` : t.nightsSumNa}</p>
+                                              <p className="text-right text-[10px] text-slate-500">{sum !== null ? `${t.nightsSum(bookNights)} ${hotel.currency} ${fmt(sum, hotel.currency)}` : t.nightsSumNa(bookNights)}</p>
                                             )}
                                           </li>
                                         ))}
@@ -689,7 +687,7 @@ export default function HotelTariffModal({ hotelId, search, onClose }: { hotelId
                             .flatMap((rm) => [
                               <tr key={`h-${rm.id}`} className="border-t border-slate-200 bg-slate-100">
                                 <td className="sticky left-0 z-10 bg-slate-100 px-2 py-1 font-semibold text-slate-800">
-                                  {rm.name} <span className="font-normal text-slate-400">· {t.maxOcc(rm.maxAdults, rm.maxOcc)}</span>
+                                  {rm.name} <span className="font-normal text-slate-400">· {t.baseOcc(rm.maxAdults)}</span>
                                 </td>
                                 <td colSpan={result.dates.length} />
                               </tr>,
@@ -841,14 +839,34 @@ export function TariffButton({ hotelId, onOpen, compact = false }: { hotelId: st
   const access = tariffAccess(hotelId);
   const ko = loadPortalLang() === 'ko';
   const size = compact ? 'ml-1 px-2 py-0.5 text-[11px] align-middle' : 'px-3 py-1.5 text-xs';
+  const [tip, setTip] = useState(false);
+  useEffect(() => {
+    if (!tip) return;
+    const id = window.setTimeout(() => setTip(false), 3500);
+    return () => window.clearTimeout(id);
+  }, [tip]);
   if (access !== 'ok') {
-    const why =
-      access === 'third_party'
-        ? ko ? '3rd party 공급 호텔은 타리프를 제공하지 않습니다 (날짜마다 외부 공급사를 호출해야 해서 제외)' : 'No tariff for third-party supplied hotels'
-        : ko ? '호텔이 타리프 공개를 허용하지 않았습니다' : 'This hotel does not share a tariff';
+    // 고객사에는 이유(3rd party 공급·호텔 비공개)를 드러내지 않고 같은 문구로 안내한다. 내부 사유는 기획서 §4.1
+    const why = ko ? '이 호텔은 타리프를 제공하지 않습니다. 날짜별 요금은 룸 리스트에서 확인해 주세요.' : 'This hotel does not provide a tariff. Check rates by date in the room list.';
     return (
-      <span title={why} aria-disabled="true" className={`inline-block shrink-0 cursor-not-allowed rounded border border-dashed border-slate-200 font-medium text-slate-300 ${size}`}>
-        📅 Tariff
+      <span className="relative inline-block align-middle">
+        <button
+          type="button"
+          aria-disabled="true"
+          title={why}
+          onClick={(e) => {
+            e.stopPropagation();
+            setTip((v) => !v);
+          }}
+          className={`shrink-0 cursor-not-allowed rounded border border-dashed border-slate-200 font-medium text-slate-300 ${size}`}
+        >
+          📅 Tariff
+        </button>
+        {tip && (
+          <span role="status" className="absolute right-0 top-full z-20 mt-1 w-60 rounded border border-slate-200 bg-white px-3 py-2 text-left text-[11px] font-normal leading-snug text-slate-600 shadow-lg">
+            {why}
+          </span>
+        )}
       </span>
     );
   }

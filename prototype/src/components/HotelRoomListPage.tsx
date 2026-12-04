@@ -178,7 +178,8 @@ export default function HotelRoomListPage({ group, conditions, onBack, onSelectR
             minDate={addDays(ci, 1)}
           />
           <select value={nights} onChange={(e) => setNights(Number(e.target.value))} className={barSelect}>
-            {Array.from({ length: 14 }, (_, i) => i + 1).map((n) => (
+            {/* 링크·달력으로 14박 넘게 들어와도 선택 칸이 실제 박수를 보여 주도록 */}
+            {Array.from({ length: Math.max(14, nights) }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>{n} Nights</option>
             ))}
           </select>

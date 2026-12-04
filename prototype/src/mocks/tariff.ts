@@ -9,7 +9,7 @@ import { MARKET_ONLY_RULES } from './marketOnlyRates';
  *   날짜 수 × 룸타입 × 요금제만큼 계산이 늘어 서버 부하가 크다 → **한 번 조회는 최대 1개월(31일)**,
  *   조회 버튼을 눌러야 계산, 같은 조건은 10분 동안 결과 재사용, 사용자당 조회 한도.
  *   요금은 룸타입·요금제별로 다르다 → 룸타입 × 요금제 행, 요금제별 판매 제한.
- *   요금은 **객실당(1실 1박)**이다. 인원은 요금에 넣지 않는다(Aiden 2026-12-04). 룸타입마다 최대 인원만 보여 준다.
+ *   요금은 **객실당(1실 1박)**이다. 검색 인원은 요금에 넣지 않는다(Aiden 2026-12-04). 룸타입마다 요금 기준 인원(성인 n인 기준)을 보여 준다(Jane 피드백, 같은 날).
  * 프로토타입: 호텔 기준가에서 룸타입·요금제·요일·성수기 가중과 결정론적 변동으로 만든다. **프로토타입 · 폐기 가능.**
  */
 
@@ -224,7 +224,7 @@ export function computeTariff(q: TariffQuery, today: string): TariffResult {
           const roomSold = hash(`${h.id}|${room.id}|${date}`) < (peak ? 0.22 : 0.06); // 룸타입 재고 — 그 룸의 모든 요금제가 만실
           const r = hash(`${h.id}|${p.id}|${date}`);
           let status: DayStatus = 'available';
-          // 판정 순서: 룸타입 재고 → 요금제 판매 중지 → 온리퀘스트
+          // 판정 순서: 룸타입 재고 → 요금제 판매 중지 → 리퀘스트(RQ, 호텔 확인 후 확정)
           if (roomSold) status = 'sold_out';
           else if (!p.refundable && peak) status = 'closed'; // 특가는 성수기 판매 중지
           else if (p.marketOnly && r > 0.9) status = 'closed';
@@ -367,12 +367,12 @@ export function tariffCsvSection(h: TariffHotel, r: TariffResult, agency: string
   lines.push(
     esc(
       ko
-        ? `기간 ${q.start} ~ ${q.end} (${r.dates.length}일) · 통화 ${h.currency} · 1실 1박 청구 금액(세금 포함, 인원과 무관) · ${agency} 전용 · 조회 ${stamp}`
-        : `Period ${q.start} ~ ${q.end} (${r.dates.length} days) · Currency ${h.currency} · Billing amount per room per night incl. tax (not per person) · For ${agency} · Retrieved ${stamp}`,
+        ? `기간 ${q.start} ~ ${q.end} (${r.dates.length}일) · 통화 ${h.currency} · 1실 1박 청구 금액(세금 포함, 룸타입별 기준 인원) · ${agency} 전용 · 조회 ${stamp}`
+        : `Period ${q.start} ~ ${q.end} (${r.dates.length} days) · Currency ${h.currency} · Billing amount per room per night incl. tax (standard occupancy of each room type) · For ${agency} · Retrieved ${stamp}`,
     ),
   );
   lines.push(
-    [ko ? '객실' : 'Room type', ko ? '최대 인원' : 'Max occupancy', ko ? '요금제' : 'Rate plan', ko ? '식사' : 'Meal', ko ? '취소' : 'Cancellation', ...r.dates.map((d) => d.slice(5))]
+    [ko ? '객실' : 'Room type', ko ? '기준 인원' : 'Standard occupancy', ko ? '요금제' : 'Rate plan', ko ? '식사' : 'Meal', ko ? '취소' : 'Cancellation', ...r.dates.map((d) => d.slice(5))]
       .map(esc)
       .join(','),
   );
@@ -391,7 +391,7 @@ export function tariffCsvSection(h: TariffHotel, r: TariffResult, agency: string
     lines.push(
       [
         p.roomName,
-        room ? (ko ? `성인 ${room.maxAdults} / 총 ${room.maxOcc}` : `${room.maxAdults} adults / ${room.maxOcc} total`) : '',
+        room ? (ko ? `성인 ${room.maxAdults}인` : `${room.maxAdults} adults`) : '',
         `${p.plan}${p.marketOnly ? ' (Market Only)' : ''}`,
         p.meal === 'breakfast' ? (ko ? '조식 포함' : 'Breakfast') : ko ? '조식 불포함' : 'Room only',
         p.refundable ? (ko ? '무료 취소' : 'Free cancellation') : ko ? '환불 불가' : 'Non-refundable',
@@ -401,7 +401,7 @@ export function tariffCsvSection(h: TariffHotel, r: TariffResult, agency: string
         .join(','),
     );
   });
-  lines.push(esc(ko ? '참고용 요금입니다. 예약 시점의 요금과 재고가 우선합니다. RQ = 온리퀘스트, - = 판매 안 함, (n박~) = 최소 숙박. 외부 공개 금지.' : 'Reference rates. Rates and availability at booking prevail. RQ = on request, - = not on sale, (min nN) = minimum stay. Confidential.'));
+  lines.push(esc(ko ? '참고용 요금입니다. 예약 시점의 요금과 재고가 우선합니다. RQ = 리퀘스트(바로 확정되지 않고 호텔이 확인한 뒤 확정), - = 판매 안 함, (n박~) = 최소 숙박. 외부 공개 금지.' : 'Reference rates. Rates and availability at booking prevail. RQ = on request (confirmed after the hotel checks), - = not on sale, (min nN) = minimum stay. Confidential.'));
   return lines;
 }
 

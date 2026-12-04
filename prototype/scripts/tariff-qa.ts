@@ -82,7 +82,7 @@ ok('M13 기간 길이와 상관없이 같은 날짜는 같은 요금·상태', r
 // 요금은 객실당(1실 1박) — 인원은 조회 조건에도 요금에도 없다 (Aiden 2026-12-04)
 ok('P1 조회 조건 = 호텔·시작일·종료일 (인원 없음)', Object.keys(r2.query).sort().join(',') === 'end,hotelId,start');
 ok('P2 룸타입을 인원으로 빼지 않음(호텔의 룸타입 전부)', r2.rooms.length === roomsOf(H).length);
-ok('P3 모든 룸타입에 최대 인원 정보', r2.rooms.every((r) => r.maxAdults >= 1 && r.maxOcc >= r.maxAdults));
+ok('P3 모든 룸타입에 요금 기준 인원 정보', r2.rooms.every((r) => r.maxAdults >= 1 && r.maxOcc >= r.maxAdults));
 
 // ── Market Only ──
 const mo = computeTariff({ hotelId: 'HTL-OSA-11', start: '2026-12-18', end: '2026-12-31' }, today);
@@ -116,12 +116,13 @@ ok('S1 예전 3개월 구독값은 1개월(31일)로 바뀜', s.days === 31 && s
 // ── CSV ──
 const koko = hs.find((h) => h.id === H)!;
 const csv = tariffCsvSection(koko, r2, 'ATTIC TOURS', true);
-ok('X1 머리에 기간·일수·1실 1박(인원과 무관)·고객사', /기간 2026-12-18 ~ 2027-01-17 \(31일\)/.test(csv[1]) && /1실 1박 청구 금액\(세금 포함, 인원과 무관\)/.test(csv[1]) && !/성인/.test(csv[1]) && /ATTIC TOURS/.test(csv[1]));
+ok('X1 머리에 기간·일수·1실 1박(룸타입별 기준 인원)·고객사', /기간 2026-12-18 ~ 2027-01-17 \(31일\)/.test(csv[1]) && /1실 1박 청구 금액\(세금 포함, 룸타입별 기준 인원\)/.test(csv[1]) && !/성인/.test(csv[1]) && /ATTIC TOURS/.test(csv[1]));
 ok('X2 열 = 5 + 31일', csv[2].split(',').length === 5 + 31);
 ok('X3 행 수 = 요금제 행 + 머리 3 + 안내 1', csv.length === r2.rows.length + 4);
 ok('X4 월 경계 날짜 열(12-31, 01-01)', csv[2].includes('12-31') && csv[2].includes('01-01'));
 ok('X5 최소 숙박 표기 (2박~)', csv.some((l) => l.includes('(2박~)')));
-ok('X6 룸타입별 최대 인원 열', csv.slice(3, 3 + r2.rows.length).every((l) => /성인 \d \/ 총 \d/.test(l)));
+ok('X6 룸타입별 기준 인원 열("성인 n인", 총 인원 표기 없음)', csv[2].includes('기준 인원') && csv.slice(3, 3 + r2.rows.length).every((l) => /,성인 \d인,/.test(l) && !/총 \d/.test(l)));
+ok('X8 RQ 설명(리퀘스트·호텔 확인 후 확정)', csv[csv.length - 1].includes('RQ = 리퀘스트(바로 확정되지 않고 호텔이 확인한 뒤 확정)'));
 ok('X7 안내 문구(외부 공개 금지)', csv[csv.length - 1].includes('외부 공개 금지'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
